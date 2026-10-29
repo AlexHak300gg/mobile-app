@@ -1,0 +1,116 @@
+package org.example.ui.incidents
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.example.core.ServiceLocator
+import org.example.data.repository.AuthRepository
+import org.example.data.repository.IncidentRepository
+import org.example.domain.model.Incident
+import org.example.domain.model.IncidentStatus
+import org.example.domain.model.IncidentType
+
+enum class IncidentFilter { ALL, PENDING, ACCEPTED, BY_TYPE }
+
+data class IncidentsUiState(
+    val isLoading: Boolean = false,
+    val incidents: List<Incident> = emptyList(),
+    val acceptingId: String? = null,
+    val error: String? = null,
+    val filter: IncidentFilter = IncidentFilter.ALL,
+    val selectedType: IncidentType? = null,
+    val searchQuery: String = "",
+) {
+    val hasActive: Boolean get() = incidents.isNotEmpty()
+
+    val filteredIncidents: List<Incident>
+        get() = incidents.filter { incident ->
+            val matchesFilter = when (filter) {
+                IncidentFilter.ALL -> true
+                IncidentFilter.PENDING -> incident.status == IncidentStatus.PENDING
+                IncidentFilter.ACCEPTED -> incident.status == IncidentStatus.ACCEPTED
+                IncidentFilter.BY_TYPE -> selectedType == null || incident.type == selectedType
+            }
+            val matchesSearch = searchQuery.isBlank() ||
+                incident.description.contains(searchQuery, ignoreCase = true) ||
+                incident.type.label.contains(searchQuery, ignoreCase = true)
+            matchesFilter && matchesSearch
+        }
+}
+
+class IncidentsViewModel(
+    private val incidentRepository: IncidentRepository = ServiceLocator.incidentRepository,
+    private val authRepository: AuthRepository = ServiceLocator.authRepository,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(IncidentsUiState())
+    val uiState: StateFlow<IncidentsUiState> = _uiState.asStateFlow()
+
+    init {
+        load()
+        viewModelScope.launch {
+            incidentRepository.observeChanges().collect { load(quiet = true) }
+        }
+    }
+
+    fun load(quiet: Boolean = false) {
+        if (!quiet) _uiState.update { it.copy(isLoading = true, error = null) }
+        viewModelScope.launch {
+            incidentRepository.listActive()
+                .onSuccess { incidents -> _uiState.update { it.copy(isLoading = false, incidents = incidents) } }
+                .onFailure { error ->
+                    if (quiet) return@launch
+                    _uiState.update {
+                        it.copy(isLoading = false, error = error.message ?: "Не удалось загрузить инциденты")
+                    }
+                }
+        }
+    }
+
+    fun retry() = load()
+
+    fun setFilter(filter: IncidentFilter) = _uiState.update { it.copy(filter = filter) }
+
+    fun setSearchQuery(query: String) = _uiState.update { it.copy(searchQuery = query) }
+
+    fun selectType(type: IncidentType?) = _uiState.update {
+        it.copy(selectedType = type, filter = if (type != null) IncidentFilter.BY_TYPE else IncidentFilter.ALL)
+    }
+
+    fun accept(incidentId: String) {
+        val userId = authRepository.currentUserId()
+        if (userId == null) {
+            _uiState.update { it.copy(error = "Требуется авторизация") }
+            return
+        }
+        if (_uiState.value.acceptingId != null) return
+        _uiState.update { it.copy(acceptingId = incidentId, error = null) }
+        viewModelScope.launch {
+            incidentRepository.accept(incidentId, userId)
+                .onSuccess {
+                    _uiState.update { it.copy(acceptingId = null) }
+                    load(quiet = true)
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            acceptingId = null,
+                            error = error.message ?: "Не удалось принять в работу",
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissError() = _uiState.update { it.copy(error = null) }
+
+    companion object {
+        val Factory = viewModelFactory { initializer { IncidentsViewModel() } }
+    }
+}
