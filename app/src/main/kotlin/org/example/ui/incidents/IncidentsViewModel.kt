@@ -11,12 +11,16 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.example.core.ServiceLocator
 import org.example.data.repository.AuthRepository
+import org.example.data.repository.CellRepository
 import org.example.data.repository.IncidentRepository
+import org.example.domain.model.Cell
 import org.example.domain.model.Incident
+import org.example.ui.components.Severity
+import org.example.ui.components.severityOf
 import org.example.domain.model.IncidentStatus
 import org.example.domain.model.IncidentType
 
-enum class IncidentFilter { ALL, PENDING, ACCEPTED, BY_TYPE }
+enum class IncidentFilter { ALL, MINE, CRITICAL, PENDING, ACCEPTED, BY_TYPE }
 
 data class IncidentsUiState(
     val isLoading: Boolean = false,
@@ -26,6 +30,9 @@ data class IncidentsUiState(
     val filter: IncidentFilter = IncidentFilter.ALL,
     val selectedType: IncidentType? = null,
     val searchQuery: String = "",
+    val currentUserId: String? = null,
+    /** Ячейки — для подписи «Корпус | A-6» в карточке. */
+    val cells: List<Cell> = emptyList(),
 ) {
     val hasActive: Boolean get() = incidents.isNotEmpty()
 
@@ -33,6 +40,9 @@ data class IncidentsUiState(
         get() = incidents.filter { incident ->
             val matchesFilter = when (filter) {
                 IncidentFilter.ALL -> true
+                IncidentFilter.MINE -> currentUserId != null &&
+                    (incident.assignedTo == currentUserId || incident.reporterId == currentUserId)
+                IncidentFilter.CRITICAL -> severityOf(incident.type) == Severity.Critical
                 IncidentFilter.PENDING -> incident.status == IncidentStatus.PENDING
                 IncidentFilter.ACCEPTED -> incident.status == IncidentStatus.ACCEPTED
                 IncidentFilter.BY_TYPE -> selectedType == null || incident.type == selectedType
@@ -47,12 +57,17 @@ data class IncidentsUiState(
 class IncidentsViewModel(
     private val incidentRepository: IncidentRepository = ServiceLocator.incidentRepository,
     private val authRepository: AuthRepository = ServiceLocator.authRepository,
+    private val cellRepository: CellRepository = ServiceLocator.cellRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(IncidentsUiState())
     val uiState: StateFlow<IncidentsUiState> = _uiState.asStateFlow()
 
     init {
+        _uiState.update { it.copy(currentUserId = authRepository.currentUserId()) }
+        viewModelScope.launch {
+            cellRepository.listCells().onSuccess { cells -> _uiState.update { it.copy(cells = cells) } }
+        }
         load()
         viewModelScope.launch {
             incidentRepository.observeChanges().collect { load(quiet = true) }
