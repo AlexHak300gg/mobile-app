@@ -6,22 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -34,103 +21,73 @@ import org.example.domain.model.IncidentStatus
 import org.example.domain.model.Sensor
 import org.example.domain.model.SensorReading
 import org.example.domain.model.SensorStatus
-import org.example.domain.model.SensorType
+import org.example.ui.components.BackHeader
+import org.example.ui.components.BadgeTone
+import org.example.ui.components.FixBadge
+import org.example.ui.components.FixButton
+import org.example.ui.components.MetaRow
+import org.example.ui.components.OutlinedCard
+import org.example.ui.components.SectionLabel
+import org.example.ui.components.StateMessage
+import org.example.ui.components.severityOf
+import org.example.ui.components.timeAgo
+import org.example.ui.theme.Fix
+import org.example.ui.theme.FixType
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Ячейка: датчики и инциденты — в стиле макета. */
 @Composable
 fun CellDetailScreen(
     cellId: String,
     cellNumber: Int,
     onBack: () -> Unit,
+    onReport: () -> Unit = {},
     viewModel: CellDetailViewModel = viewModel(
         key = cellId,
         factory = CellDetailViewModel.Factory(cellId),
     ),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val c = Fix.colors
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Ячейка №$cellNumber") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-                    }
-                },
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        BackHeader(title = "Ячейка №$cellNumber", onBack = onBack)
+
+        when {
+            state.isLoading -> StateMessage("Загрузка…", loading = true)
+
+            state.error != null -> StateMessage(
+                text = state.error!!,
+                isError = true,
+                actionText = "Повторить",
+                onAction = viewModel::load,
             )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            when {
-                state.isLoading -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        CircularProgressIndicator()
+
+            else -> {
+                FixButton(text = "Сообщить об инциденте", onClick = onReport, modifier = Modifier.fillMaxWidth())
+
+                SectionLabel("Датчики")
+                if (state.sensors.isEmpty()) {
+                    Text("Датчики не установлены", style = FixType.body, color = c.textSecondary)
+                } else {
+                    state.sensors.forEach { sensor ->
+                        SensorCard(sensor, state.readings[sensor.id].orEmpty())
                     }
                 }
 
-                state.error != null -> {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(state.error!!, color = MaterialTheme.colorScheme.error)
-                            Button(onClick = viewModel::load) { Text("Повторить") }
-                        }
-                    }
-                }
-
-                else -> {
-                    Text(
-                        text = "Датчики",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    if (state.sensors.isEmpty()) {
-                        Text(
-                            text = "Датчики не установлены",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        state.sensors.forEach { sensor ->
-                            SensorCard(
-                                sensor = sensor,
-                                readings = state.readings[sensor.id] ?: emptyList(),
-                            )
-                        }
-                    }
-
-                    HorizontalDivider()
-
-                    Text(
-                        text = "Инциденты",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    if (state.incidents.isEmpty()) {
-                        Text(
-                            text = "Инцидентов нет",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        state.incidents.forEach { incident ->
-                            IncidentRow(incident = incident)
-                        }
-                    }
+                SectionLabel("Инциденты")
+                if (state.incidents.isEmpty()) {
+                    Text("Инцидентов нет", style = FixType.body, color = c.textSecondary)
+                } else {
+                    state.incidents.forEach { IncidentRow(it) }
                 }
             }
         }
@@ -138,129 +95,64 @@ fun CellDetailScreen(
 }
 
 @Composable
-private fun SensorCard(
-    sensor: Sensor,
-    readings: List<SensorReading>,
-) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+private fun SensorCard(sensor: Sensor, readings: List<SensorReading>) {
+    val c = Fix.colors
+    OutlinedCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = sensor.type.label,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                SensorStatusChip(sensor.status)
+                Text(sensor.type.label, style = FixType.subtitle, color = c.text)
+                val tone = when (sensor.status) {
+                    SensorStatus.ONLINE -> BadgeTone.Success
+                    SensorStatus.OFFLINE -> BadgeTone.Neutral
+                    SensorStatus.ERROR -> BadgeTone.Danger
+                }
+                FixBadge(sensor.status.label, tone)
             }
-
-            if (readings.isNotEmpty()) {
-                val latest = readings.first()
-                Text(
-                    text = "%.2f %s".format(latest.value, sensor.type.unit),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = "Последнее показание: ${formatTimestamp(latest.timestamp)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (readings.size > 1) {
-                    Text(
-                        text = "Предыдущие:",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    readings.drop(1).take(4).forEach { reading ->
-                        Text(
-                            text = "%.2f %s — %s".format(
-                                reading.value,
-                                sensor.type.unit,
-                                formatTimestamp(reading.timestamp),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+            val latest = readings.firstOrNull()
+            if (latest != null) {
+                Text("%.2f %s".format(latest.value, sensor.type.unit), style = FixType.title, color = c.link)
+                MetaRow(parts = listOf("Последнее показание", formatTimestamp(latest.timestamp)))
+                readings.drop(1).take(4).forEach { r ->
+                    MetaRow(parts = listOf("%.2f %s".format(r.value, sensor.type.unit), formatTimestamp(r.timestamp)))
                 }
             } else {
-                Text(
-                    text = "Нет показаний",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text("Нет показаний", style = FixType.body, color = c.textSecondary)
             }
         }
     }
-}
-
-@Composable
-private fun SensorStatusChip(status: SensorStatus) {
-    val (text, color) = when (status) {
-        SensorStatus.ONLINE -> "Онлайн" to MaterialTheme.colorScheme.primary
-        SensorStatus.OFFLINE -> "Офлайн" to MaterialTheme.colorScheme.onSurfaceVariant
-        SensorStatus.ERROR -> "Ошибка" to MaterialTheme.colorScheme.error
-    }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelMedium,
-        color = color,
-    )
 }
 
 @Composable
 private fun IncidentRow(incident: Incident) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
+    val c = Fix.colors
+    val severity = severityOf(incident.type)
+    OutlinedCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = incident.type.label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                IncidentStatusChip(incident.status)
+                Text(incident.type.label, style = FixType.subtitle, color = c.text, modifier = Modifier.weight(1f))
+                FixBadge(severity.label, severity.tone)
             }
-            Text(
-                text = incident.description,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            incident.createdAt?.let { createdAt ->
-                Text(
-                    text = createdAt,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            if (incident.description.isNotBlank()) {
+                Text(incident.description, style = FixType.body, color = c.text)
             }
+            val status = when (incident.status) {
+                IncidentStatus.PENDING -> "Ожидает"
+                IncidentStatus.ACCEPTED -> "В работе"
+                IncidentStatus.RESOLVED -> "Устранён"
+                IncidentStatus.UNKNOWN -> incident.status.value
+            }
+            MetaRow(parts = listOf(status, timeAgo(incident.createdAt)))
         }
     }
 }
 
-@Composable
-private fun IncidentStatusChip(status: IncidentStatus) {
-    val (text, color) = when (status) {
-        IncidentStatus.PENDING -> "Ожидает" to MaterialTheme.colorScheme.tertiary
-        IncidentStatus.ACCEPTED -> "В работе" to MaterialTheme.colorScheme.primary
-        IncidentStatus.RESOLVED -> "Завершён" to MaterialTheme.colorScheme.secondary
-        else -> status.value to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-    )
-}
-
 private fun formatTimestamp(millis: Long): String =
-    SimpleDateFormat("dd.MM.yy HH:mm:ss", Locale.getDefault()).format(Date(millis))
+    SimpleDateFormat("dd.MM.yy HH:mm", Locale.getDefault()).format(Date(millis))
