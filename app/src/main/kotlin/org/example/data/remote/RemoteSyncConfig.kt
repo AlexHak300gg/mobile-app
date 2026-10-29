@@ -15,7 +15,7 @@ import org.example.data.SupabaseClientProvider
 object RemoteSyncConfig {
 
     /** Главный выключатель: true — только по явной просьбе пользователя. */
-    const val SYNC_ENABLED = false
+    const val SYNC_ENABLED = true
 
     /** Работает удалённый источник: выключатель включён и ключи заданы. */
     val isEnabled: Boolean

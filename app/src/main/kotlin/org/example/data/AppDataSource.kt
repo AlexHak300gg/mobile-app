@@ -11,5 +11,5 @@ package org.example.data
 object AppDataSource {
 
     /** true — все репозитории работают локально, без подключения к Supabase. */
-    const val LOCAL_ONLY = true
+    const val LOCAL_ONLY = false
 }
