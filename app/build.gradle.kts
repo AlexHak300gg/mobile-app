@@ -21,6 +21,7 @@ val supabaseUrl: String = secret("supabase.url", "SUPABASE_URL")
     .ifBlank { "https://your-project-ref.supabase.co" }
 val supabaseAnonKey: String = secret("supabase.anonKey", "SUPABASE_ANON_KEY")
     .ifBlank { "your-anon-key" }
+val localOnly = secret("app.localOnly", "FIXPRO_LOCAL_ONLY").ifBlank { "false" }.toBooleanStrict()
 
 android {
     namespace = "org.example"
@@ -37,9 +38,14 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
+        buildConfigField("boolean", "LOCAL_ONLY", localOnly.toString())
+        manifestPlaceholders["allowCleartext"] = "false"
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["allowCleartext"] = "true"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

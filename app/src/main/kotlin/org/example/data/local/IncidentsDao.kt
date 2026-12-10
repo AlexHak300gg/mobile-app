@@ -120,8 +120,11 @@ class IncidentDao(private val database: AppDatabase) {
                 null,
             )
             .use { cursor ->
-                if (!cursor.moveToFirst()) return@use null
-                readAll(cursor).firstOrNull()
+                // moveToFirst() уже ставит курсор НА первую строку — читаем её
+                // напрямую. Раньше здесь вызывался readAll(), начинающийся с
+                // moveToNext(), из-за чего единственная строка пропускалась и
+                // экран деталей всегда показывал «Инцидент не найден».
+                if (cursor.moveToFirst()) readRow(cursor) else null
             }
 
     fun insert(row: IncidentRow) {
@@ -142,17 +145,29 @@ class IncidentDao(private val database: AppDatabase) {
         database.writableDatabase.insertOrThrow(AppDatabase.TABLE_INCIDENTS, null, values)
     }
 
-    fun updateStatusAndAssignee(id: String, status: String, assignedTo: String?) {
+    fun accept(id: String, assignedTo: String): Boolean {
         val values = ContentValues().apply {
-            put(AppDatabase.COL_STATUS, status)
-            if (assignedTo != null) put(AppDatabase.COL_ASSIGNED_TO, assignedTo)
+            put(AppDatabase.COL_STATUS, AppDatabase.STATUS_ACCEPTED)
+            put(AppDatabase.COL_ASSIGNED_TO, assignedTo)
         }
-        database.writableDatabase.update(
+        return database.writableDatabase.update(
             AppDatabase.TABLE_INCIDENTS,
             values,
-            "${AppDatabase.COL_ID} = ?",
-            arrayOf(id),
-        )
+            "${AppDatabase.COL_ID} = ? AND ${AppDatabase.COL_STATUS} = ? AND " +
+                "(${AppDatabase.COL_ASSIGNED_TO} IS NULL OR ${AppDatabase.COL_ASSIGNED_TO} = ?)",
+            arrayOf(id, AppDatabase.STATUS_PENDING, assignedTo),
+        ) == 1
+    }
+
+    fun resolve(id: String, userId: String, isAdmin: Boolean): Boolean {
+        val values = ContentValues().apply { put(AppDatabase.COL_STATUS, AppDatabase.STATUS_RESOLVED) }
+        return database.writableDatabase.update(
+            AppDatabase.TABLE_INCIDENTS,
+            values,
+            "${AppDatabase.COL_ID} = ? AND ${AppDatabase.COL_STATUS} = ? AND " +
+                "(${AppDatabase.COL_ASSIGNED_TO} = ? OR ? = '1')",
+            arrayOf(id, AppDatabase.STATUS_ACCEPTED, userId, if (isAdmin) "1" else "0"),
+        ) == 1
     }
 
     fun updateStatus(id: String, status: String) {
@@ -168,21 +183,25 @@ class IncidentDao(private val database: AppDatabase) {
     private fun readAll(cursor: android.database.Cursor): List<IncidentRow> {
         val rows = mutableListOf<IncidentRow>()
         while (cursor.moveToNext()) {
-            rows += IncidentRow(
-                id = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_ID)),
-                cellId = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_CELL_ID)),
-                reporterId = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_REPORTER_ID)),
-                description = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_DESCRIPTION)),
-                mediaUrl = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_MEDIA_URL)),
-                aiAnalysis = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_AI_ANALYSIS)),
-                status = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_STATUS)),
-                assignedTo = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_ASSIGNED_TO)),
-                createdAt = cursor.getLong(cursor.getColumnIndexOrThrow(AppDatabase.COL_CREATED_AT)),
-                type = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_INCIDENT_TYPE)),
-                latitude = cursor.getColumnIndex(AppDatabase.COL_LATITUDE).let { if (it >= 0 && !cursor.isNull(it)) cursor.getDouble(it) else null },
-                longitude = cursor.getColumnIndex(AppDatabase.COL_LONGITUDE).let { if (it >= 0 && !cursor.isNull(it)) cursor.getDouble(it) else null },
-            )
+            rows += readRow(cursor)
         }
         return rows
     }
+
+    /** Читает строку под текущей позицией курсора (без сдвига). */
+    private fun readRow(cursor: android.database.Cursor): IncidentRow =
+        IncidentRow(
+            id = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_ID)),
+            cellId = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_CELL_ID)),
+            reporterId = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_REPORTER_ID)),
+            description = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_DESCRIPTION)),
+            mediaUrl = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_MEDIA_URL)),
+            aiAnalysis = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_AI_ANALYSIS)),
+            status = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_STATUS)),
+            assignedTo = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_ASSIGNED_TO)),
+            createdAt = cursor.getLong(cursor.getColumnIndexOrThrow(AppDatabase.COL_CREATED_AT)),
+            type = cursor.getString(cursor.getColumnIndexOrThrow(AppDatabase.COL_INCIDENT_TYPE)),
+            latitude = cursor.getColumnIndex(AppDatabase.COL_LATITUDE).let { if (it >= 0 && !cursor.isNull(it)) cursor.getDouble(it) else null },
+            longitude = cursor.getColumnIndex(AppDatabase.COL_LONGITUDE).let { if (it >= 0 && !cursor.isNull(it)) cursor.getDouble(it) else null },
+        )
 }

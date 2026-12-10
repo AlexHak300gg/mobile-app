@@ -186,7 +186,6 @@ class ReportViewModel(
             )
             createResult
                 .onSuccess { incident ->
-                    incidentRepository.triggerAnalysis(incident.id)
                     _uiState.update { it.copy(isSubmitting = false) }
                     onCreated(incident.id)
                 }

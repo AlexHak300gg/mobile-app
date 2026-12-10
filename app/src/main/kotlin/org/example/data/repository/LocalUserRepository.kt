@@ -13,8 +13,8 @@ import org.example.domain.model.User
 /** Работа с пользователями только через локальную БД. */
 class LocalUserRepository(private val userDao: UserDao) : UserRepository {
 
-    /** Регистрация: новый UUIDv4 + соль/хеш пароля, запись в локальную БД. */
-    override suspend fun register(email: String, username: String, password: String): Result<User> =
+    /** Регистрация: новый UUIDv4 + соль/хеш пароля, запись в локальную БД с ролью. */
+    override suspend fun register(email: String, username: String, password: String, role: String): Result<User> =
         withContext(Dispatchers.IO) {
             resultOf {
                 val normalizedUsername = username.trim()
@@ -28,6 +28,7 @@ class LocalUserRepository(private val userDao: UserDao) : UserRepository {
                     username = normalizedUsername,
                     passwordSalt = salt,
                     passwordHash = PasswordHasher.hash(password, salt),
+                    role = role,
                     createdAt = System.currentTimeMillis(),
                 )
                 userDao.insert(row)

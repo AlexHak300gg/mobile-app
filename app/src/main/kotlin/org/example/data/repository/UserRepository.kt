@@ -9,8 +9,8 @@ import org.example.domain.model.User
  */
 interface UserRepository {
 
-    /** Регистрация: генерирует UUIDv4 и сохраняет пользователя. */
-    suspend fun register(email: String, username: String, password: String): Result<User>
+    /** Регистрация: генерирует UUIDv4 и сохраняет пользователя с ролью. */
+    suspend fun register(email: String, username: String, password: String, role: String): Result<User>
 
     /** Вход: только username + пароль. */
     suspend fun login(username: String, password: String): Result<User>

@@ -459,10 +459,19 @@ private fun MainTab.icon(): ImageVector = when (this) {
     MainTab.Settings -> FixIcons.Settings
 }
 
-/** Tab Bar из макета: 84 dp, верхняя граница, активная вкладка — ссылочный цвет. */
+/** Tab Bar из макета: 84 dp, верхняя граница, активная вкладка — ссылочный цвет.
+ *  `availableTabs` ограничивает показываемые вкладки (зависит от роли пользователя). */
 @Composable
-fun FixTabBar(selected: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier = Modifier) {
+fun FixTabBar(
+    selected: MainTab,
+    onSelect: (MainTab) -> Unit,
+    availableTabs: List<MainTab> = MainTab.entries.toList(),
+    modifier: Modifier = Modifier,
+) {
     val c = Fix.colors
+    val tabs = if (availableTabs.isEmpty()) MainTab.entries.toList() else availableTabs
+    // Если выбранная вкладка не в списке доступных — переключаемся на первую доступную.
+    val effectiveSelected = if (tabs.contains(selected)) selected else tabs.first()
     Column(modifier = modifier.fillMaxWidth().background(c.surface)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.border))
         Row(
@@ -472,8 +481,8 @@ fun FixTabBar(selected: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier
                 .padding(start = 8.dp, end = 8.dp, top = 10.dp, bottom = 24.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            MainTab.entries.forEach { tab ->
-                val active = tab == selected
+            tabs.forEach { tab ->
+                val active = tab == effectiveSelected
                 // Иконка активной вкладки — primary, подпись — link (как в макете).
                 val iconTint = if (active) c.primary else c.textTertiary
                 val labelColor = if (active) c.link else c.textTertiary

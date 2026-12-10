@@ -14,9 +14,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import org.example.domain.model.AuthUser
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +41,7 @@ import org.example.ui.theme.FixType
 /** Экран входа и регистрации (макет «1 · Вход»). */
 @Composable
 fun LoginScreen(
-    onLoggedIn: () -> Unit,
+    onLoggedIn: (AuthUser) -> Unit,
     viewModel: LoginViewModel = viewModel(factory = LoginViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -105,7 +108,7 @@ fun LoginScreen(
         }
 
         FixInput(
-            label = "Имя пользователя",
+            label = "Email",
             value = state.email,
             onValueChange = viewModel::onEmailChange,
             placeholder = "Email",
@@ -123,6 +126,30 @@ fun LoginScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
         )
+
+        if (isRegister) {
+            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.Text(
+                    text = "Роль",
+                    style = FixType.bodyMedium,
+                    color = c.textSecondary,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                ) {
+                    UserRole.entries.forEach { role ->
+                        FixChip(
+                            text = role.label,
+                            selected = state.role == role,
+                            onClick = { viewModel.onRoleChange(role) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+        }
 
         FixButton(
             text = if (isRegister) "Создать аккаунт" else "Войти",

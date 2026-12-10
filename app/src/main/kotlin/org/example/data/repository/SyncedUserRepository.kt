@@ -15,9 +15,9 @@ class SyncedUserRepository(
     private val remote: SupabaseUserRemoteDataSource,
 ) : UserRepository {
 
-    override suspend fun register(email: String, username: String, password: String): Result<User> =
-        local.register(email, username, password).onSuccess { user ->
-            resultOf { remote.signUp(user, password) }
+    override suspend fun register(email: String, username: String, password: String, role: String): Result<User> =
+        local.register(email, username, password, role).onSuccess { user ->
+            resultOf { remote.signUp(user, password, role) }
         }
 
     override suspend fun login(username: String, password: String): Result<User> =

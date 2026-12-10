@@ -108,7 +108,8 @@ fun formatDateTime(value: String?): String {
 fun roleLabel(role: String?): String {
     val value = role?.trim().orEmpty()
     return when (value.lowercase()) {
-        "operator" -> "Оператор"
+        "operator" -> "Ремонтник"
+        "inspector" -> "Оператор"
         "executor", "worker", "performer" -> "Исполнитель"
         "admin", "administrator" -> "Администратор"
         "" -> "Сотрудник"

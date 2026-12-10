@@ -8,6 +8,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 import org.example.core.ServiceLocator
 import org.example.data.repository.AuthRepository
@@ -62,6 +66,7 @@ class IncidentsViewModel(
 
     private val _uiState = MutableStateFlow(IncidentsUiState())
     val uiState: StateFlow<IncidentsUiState> = _uiState.asStateFlow()
+    private var loadJob: Job? = null
 
     init {
         _uiState.update { it.copy(currentUserId = authRepository.currentUserId()) }
@@ -70,17 +75,25 @@ class IncidentsViewModel(
         }
         load()
         viewModelScope.launch {
-            incidentRepository.observeChanges().collect { load(quiet = true) }
+            incidentRepository.observeChanges().catch { }.collect { load(quiet = true) }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                delay(10_000)
+                // Realtime не присылает обновление строки, которая стала невидимой по RLS.
+                if (loadJob?.isActive != true) load(quiet = true)
+            }
         }
     }
 
     fun load(quiet: Boolean = false) {
         if (!quiet) _uiState.update { it.copy(isLoading = true, error = null) }
-        viewModelScope.launch {
-            incidentRepository.listActive()
-                .onSuccess { incidents -> _uiState.update { it.copy(isLoading = false, incidents = incidents) } }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            incidentRepository.listAll()
+                .onSuccess { incidents -> _uiState.update { it.copy(isLoading = false, incidents = incidents, error = null) } }
                 .onFailure { error ->
-                    if (quiet) return@launch
+                    if (quiet && !_uiState.value.isLoading) return@launch
                     _uiState.update {
                         it.copy(isLoading = false, error = error.message ?: "Не удалось загрузить инциденты")
                     }

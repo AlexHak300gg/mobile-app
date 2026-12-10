@@ -69,7 +69,7 @@ class AuthViewModel(
             _uiState.update { it.copy(isLoading = true, error = null) }
             val result = when (state.mode) {
                 AuthMode.Register ->
-                    userRepository.register(state.email, state.username, state.password)
+                    userRepository.register(state.email, state.username, state.password, "inspector")
 
                 AuthMode.Login ->
                     userRepository.login(state.username, state.password)

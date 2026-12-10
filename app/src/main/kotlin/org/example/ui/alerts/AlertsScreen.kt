@@ -43,7 +43,7 @@ import org.example.ui.theme.FixType
 /** Лента оповещений (макет «6 · Оповещения»). */
 @Composable
 fun AlertsScreen(
-    onIncidentClick: (String) -> Unit,
+    onIncidentClick: (Incident) -> Unit,
     viewModel: AlertsViewModel = viewModel(factory = AlertsViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -90,7 +90,7 @@ fun AlertsScreen(
                         label = labels[incident.cellId],
                         currentUserId = state.currentUserId,
                         unread = unread,
-                        onClick = { onIncidentClick(incident.id) },
+                        onClick = { onIncidentClick(incident) },
                     )
                 }
             }

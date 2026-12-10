@@ -74,7 +74,7 @@ object ServiceLocator {
     /** Инциденты: локальная БД (CRUD + опрос) либо Supabase (CRUD + Realtime). */
     val incidentRepository: IncidentRepository by lazy {
         if (AppDataSource.LOCAL_ONLY) {
-            LocalIncidentRepository(database.incidentDao, sessionStore)
+            LocalIncidentRepository(database.incidentDao, sessionStore, database.userDao)
         } else {
             SupabaseIncidentRepository()
         }

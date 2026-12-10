@@ -34,14 +34,15 @@ class SupabaseUserRemoteDataSource {
 
     private val client: SupabaseClient get() = SupabaseClientProvider.client
 
-    /** Регистрация в GoTrue и создание профиля. */
-    suspend fun signUp(user: User, plainPassword: String) {
+    /** Регистрация в GoTrue и создание профиля с ролью. */
+    suspend fun signUp(user: User, plainPassword: String, role: String) {
         client.auth.signUpWith(Email) {
             email = user.email
             password = plainPassword
             data = buildJsonObject {
                 put("local_id", user.id)
                 put("username", user.username)
+                put("role", role)
             }
         }
         upsertProfile(user)

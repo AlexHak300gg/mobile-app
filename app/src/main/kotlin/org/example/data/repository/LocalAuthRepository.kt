@@ -21,6 +21,7 @@ class LocalAuthRepository(
         fullName: String,
         email: String,
         password: String,
+        role: String,
     ): Result<AuthUser> = withContext(Dispatchers.IO) {
         resultOf {
             val normalizedEmail = email.trim()
@@ -33,7 +34,7 @@ class LocalAuthRepository(
                 email = normalizedEmail,
                 username = deriveUsername(normalizedEmail),
                 fullName = fullName.trim(),
-                role = AppDatabase.ROLE_INSPECTOR,
+                role = role,
                 passwordSalt = salt,
                 passwordHash = PasswordHasher.hash(password, salt),
                 createdAt = System.currentTimeMillis(),

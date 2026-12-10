@@ -1,15 +1,10 @@
 package org.example.data.repository
 
-import io.github.jan.supabase.functions.functions
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
-import io.ktor.client.request.setBody
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
-import io.ktor.http.isSuccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,8 +12,6 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 import org.example.core.resultOf
 import org.example.data.SupabaseClientProvider
 import org.example.data.remote.dto.IncidentDto
@@ -58,7 +51,6 @@ interface IncidentRepository {
 
     fun observeChanges(): Flow<Unit>
 
-    suspend fun triggerAnalysis(incidentId: String): Result<Unit>
 }
 
 class SupabaseIncidentRepository : IncidentRepository {
@@ -144,22 +136,32 @@ class SupabaseIncidentRepository : IncidentRepository {
     }
 
     override suspend fun accept(incidentId: String, userId: String): Result<Unit> = resultOf {
-        client.postgrest[TABLE].update(
+        val updated = client.postgrest[TABLE].update(
             {
                 set(COL_STATUS, STATUS_ACCEPTED)
                 set(COL_ASSIGNED_TO, userId)
             },
         ) {
-            filter { eq(COL_ID, incidentId) }
-        }
+            filter {
+                eq(COL_ID, incidentId)
+                eq(COL_STATUS, STATUS_PENDING)
+            }
+            select()
+        }.decodeSingleOrNull<IncidentDto>()
+        checkNotNull(updated) { "Инцидент уже принят или недоступен" }
     }
 
     override suspend fun resolve(incidentId: String): Result<Unit> = resultOf {
-        client.postgrest[TABLE].update(
+        val updated = client.postgrest[TABLE].update(
             { set(COL_STATUS, STATUS_RESOLVED) },
         ) {
-            filter { eq(COL_ID, incidentId) }
-        }
+            filter {
+                eq(COL_ID, incidentId)
+                eq(COL_STATUS, STATUS_ACCEPTED)
+            }
+            select()
+        }.decodeSingleOrNull<IncidentDto>()
+        checkNotNull(updated) { "Не удалось завершить: статус или исполнитель изменился" }
     }
 
     override suspend fun updateStatus(incidentId: String, status: IncidentStatus): Result<Unit> =
@@ -184,13 +186,6 @@ class SupabaseIncidentRepository : IncidentRepository {
         }
     }
 
-    override suspend fun triggerAnalysis(incidentId: String): Result<Unit> = resultOf {
-        val response = client.functions.invoke(FUNCTION_ANALYZE) {
-            contentType(ContentType.Application.Json)
-            setBody(buildJsonObject { put("incident_id", incidentId) }.toString())
-        }
-        check(response.status.isSuccess()) { "Анализ не выполнен (код ${response.status.value})" }
-    }
 
     private companion object {
         const val TABLE = "incidents"
@@ -204,6 +199,5 @@ class SupabaseIncidentRepository : IncidentRepository {
         const val STATUS_PENDING = "pending"
         const val STATUS_ACCEPTED = "accepted"
         const val STATUS_RESOLVED = "resolved"
-        const val FUNCTION_ANALYZE = "analyze-media"
     }
 }

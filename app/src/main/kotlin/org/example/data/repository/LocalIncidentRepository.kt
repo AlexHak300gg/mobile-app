@@ -12,6 +12,7 @@ import org.example.data.local.AppDatabase
 import org.example.data.local.IncidentDao
 import org.example.data.local.IncidentRow
 import org.example.data.local.SessionStore
+import org.example.data.local.UserDao
 import org.example.domain.auth.UuidGenerator
 import org.example.domain.model.Incident
 import org.example.domain.model.IncidentStatus
@@ -20,6 +21,7 @@ import org.example.domain.model.IncidentType
 class LocalIncidentRepository(
     private val incidentDao: IncidentDao,
     private val sessionStore: SessionStore,
+    private val userDao: UserDao,
 ) : IncidentRepository {
 
     override suspend fun listActive(): Result<List<Incident>> = withContext(Dispatchers.IO) {
@@ -82,17 +84,18 @@ class LocalIncidentRepository(
     override suspend fun accept(incidentId: String, userId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
             resultOf {
-                incidentDao.updateStatusAndAssignee(
-                    id = incidentId,
-                    status = AppDatabase.STATUS_ACCEPTED,
-                    assignedTo = userId,
-                )
+                check(incidentDao.accept(incidentId, userId)) { "Инцидент уже принят или недоступен" }
             }
         }
 
     override suspend fun resolve(incidentId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            resultOf { incidentDao.updateStatus(incidentId, AppDatabase.STATUS_RESOLVED) }
+            resultOf {
+                val userId = sessionStore.currentUserId() ?: error("Требуется авторизация")
+                check(incidentDao.resolve(incidentId, userId, userDao.findById(userId)?.role == "admin")) {
+                    "Не удалось завершить: статус или исполнитель изменился"
+                }
+            }
         }
 
     override suspend fun updateStatus(incidentId: String, status: IncidentStatus): Result<Unit> =
@@ -106,9 +109,6 @@ class LocalIncidentRepository(
             delay(POLL_INTERVAL_MS)
         }
     }
-
-    override suspend fun triggerAnalysis(incidentId: String): Result<Unit> =
-        Result.success(Unit)
 
     private companion object {
         const val POLL_INTERVAL_MS = 1_500L

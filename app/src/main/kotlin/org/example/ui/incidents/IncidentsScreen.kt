@@ -41,7 +41,8 @@ import org.example.ui.theme.FixType
 /** Список активных инцидентов (макет «5 · Активные инциденты»). */
 @Composable
 fun IncidentsScreen(
-    onIncidentClick: (String) -> Unit = {},
+    onIncidentClick: (Incident) -> Unit = {},
+    canManage: Boolean,
     viewModel: IncidentsViewModel = viewModel(factory = IncidentsViewModel.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -61,7 +62,7 @@ fun IncidentsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                "Активные инциденты",
+                "Инциденты",
                 style = FixType.title,
                 color = c.text,
                 maxLines = 1,
@@ -91,7 +92,7 @@ fun IncidentsScreen(
             )
 
             state.filteredIncidents.isEmpty() -> StateMessage(
-                if (state.hasActive) "Нет инцидентов по фильтру" else "Нет активных инцидентов",
+                if (state.hasActive) "Нет инцидентов по фильтру" else "Нет инцидентов",
             )
 
             else -> LazyColumn(
@@ -103,8 +104,9 @@ fun IncidentsScreen(
                     IncidentCard(
                         incident = incident,
                         label = labels[incident.cellId],
+                        canAccept = canManage && (incident.assignedTo == null || incident.assignedTo == state.currentUserId),
                         isAccepting = state.acceptingId == incident.id,
-                        onClick = { onIncidentClick(incident.id) },
+                        onClick = { onIncidentClick(incident) },
                         onAccept = { viewModel.accept(incident.id) },
                     )
                 }
@@ -121,6 +123,7 @@ fun IncidentsScreen(
 private fun IncidentCard(
     incident: Incident,
     label: CellLabel?,
+    canAccept: Boolean,
     isAccepting: Boolean,
     onClick: () -> Unit,
     onAccept: () -> Unit,
@@ -154,21 +157,17 @@ private fun IncidentCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                when (incident.status) {
-                    IncidentStatus.PENDING -> FixButton(
+                when {
+                    incident.status == IncidentStatus.PENDING && canAccept -> FixButton(
                         text = "Принять",
                         onClick = onAccept,
                         large = false,
                         loading = isAccepting,
                         modifier = Modifier.weight(1f),
                     )
-                    else -> FixButton(
-                        text = "В работе",
-                        onClick = onClick,
-                        style = FixButtonStyle.Secondary,
-                        large = false,
-                        modifier = Modifier.weight(1f),
-                    )
+                    incident.status == IncidentStatus.ACCEPTED -> FixBadge("В работе", BadgeTone.Info)
+                    incident.status == IncidentStatus.RESOLVED -> FixBadge("Устранён", BadgeTone.Info)
+                    else -> FixBadge("Ожидает", BadgeTone.Info)
                 }
                 FixButton(
                     text = "Подробнее",

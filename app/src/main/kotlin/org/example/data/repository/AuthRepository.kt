@@ -15,7 +15,7 @@ import org.example.domain.model.AuthUser
 /** Аутентификация и профиль пользователя через Supabase Auth + public.profiles. */
 interface AuthRepository {
 
-    suspend fun signUp(fullName: String, email: String, password: String): Result<AuthUser>
+    suspend fun signUp(fullName: String, email: String, password: String, role: String): Result<AuthUser>
 
     suspend fun signIn(email: String, password: String): Result<AuthUser>
 
@@ -35,23 +35,28 @@ class SupabaseAuthRepository : AuthRepository {
 
     private val client get() = SupabaseClientProvider.client
 
-    override suspend fun signUp(fullName: String, email: String, password: String): Result<AuthUser> =
+    override suspend fun signUp(fullName: String, email: String, password: String, role: String): Result<AuthUser> =
         resultOf {
+            check(SupabaseClientProvider.isConfigured) { CONNECTION_HINT }
             client.auth.signUpWith(Email) {
                 this.email = email.trim()
                 this.password = password
-                data = buildJsonObject { put("full_name", fullName.trim()) }
+                data = buildJsonObject {
+                    put("full_name", fullName.trim())
+                    put("role", role)
+                }
             }
-            currentUser() ?: error("Не удалось создать профиль пользователя")
+            loadCurrentUser() ?: error("Подтвердите email и войдите в приложение")
         }
 
     override suspend fun signIn(email: String, password: String): Result<AuthUser> =
         resultOf {
+            check(SupabaseClientProvider.isConfigured) { CONNECTION_HINT }
             client.auth.signInWith(Email) {
                 this.email = email.trim()
                 this.password = password
             }
-            currentUser() ?: error("Профиль пользователя не найден")
+            loadCurrentUser() ?: error("Профиль пользователя не найден")
         }
 
     override suspend fun signOut(): Result<Unit> = resultOf {
@@ -62,28 +67,32 @@ class SupabaseAuthRepository : AuthRepository {
 
     override fun currentUserId(): String? = client.auth.currentUserOrNull()?.id
 
-    override suspend fun currentUser(): AuthUser? {
+    override suspend fun currentUser(): AuthUser? = resultOf {
+        if (!SupabaseClientProvider.isConfigured) return@resultOf null
+        client.auth.awaitInitialization()
+        loadCurrentUser()
+    }.getOrNull()
+
+    private suspend fun loadCurrentUser(): AuthUser? {
         val user = client.auth.currentUserOrNull() ?: return null
-        val profile = resultOf {
-            client.postgrest[TABLE_PROFILES]
-                .select { filter { eq(COL_ID, user.id) } }
-                .decodeSingleOrNull<ProfileDto>()
-        }.getOrNull()
+        val profile = client.postgrest[TABLE_PROFILES]
+            .select { filter { eq(COL_ID, user.id) } }
+            .decodeSingleOrNull<ProfileDto>() ?: error("Профиль пользователя не найден")
 
         val metadataName = (user.userMetadata?.get("full_name") as? JsonPrimitive)?.contentOrNull
         return AuthUser(
             id = user.id,
             email = user.email.orEmpty(),
-            fullName = profile?.fullName?.takeIf { it.isNotBlank() }
+            fullName = profile.fullName.takeIf { it.isNotBlank() }
                 ?: metadataName
                 ?: user.email.orEmpty().substringBefore('@'),
-            role = profile?.role ?: ROLE_DEFAULT,
+            role = profile.role,
         )
     }
 
     private companion object {
         const val TABLE_PROFILES = "profiles"
         const val COL_ID = "id"
-        const val ROLE_DEFAULT = "inspector"
+        const val CONNECTION_HINT = "Настройте адрес Supabase и публичный ключ при сборке приложения"
     }
 }
